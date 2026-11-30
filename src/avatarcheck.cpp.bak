@@ -1,0 +1,54 @@
+#include <Arduino.h>
+#include <Wire.h>
+#include <SPI.h>
+#include <M5Unified.h>
+#include <M5StackChan.h>
+#include <Avatar.h>
+
+using namespace m5avatar;
+
+Avatar avatar;
+
+void setup() {
+    auto cfg = M5.config();
+    cfg.serial_baudrate = 115200;
+    M5.begin(cfg);
+
+    Serial.begin(115200);
+    unsigned long start = millis();
+    while (!Serial && (millis() - start < 2000)) {
+        delay(10);
+    }
+    Serial.println("StackChan #4 Booting...");
+
+    M5StackChan.begin();
+    M5StackChan.setServoPowerEnabled(true);
+
+    avatar.init();
+    avatar.setExpression(Expression::Neutral);
+
+    Serial.println("Setup Complete.");
+}
+
+void loop() {
+    M5.update();
+    M5StackChan.update();
+
+    if (M5.Touch.getCount() > 0) {
+        auto t = M5.Touch.getDetail();
+        if (t.wasPressed()) {
+            avatar.setExpression(Expression::Happy);
+            Serial.println("Touch detected -> Expression: Happy");
+        }
+    }
+
+    if (Serial.available() > 0) {
+        char cmd = Serial.read();
+        if (cmd == 'n') avatar.setExpression(Expression::Neutral);
+        if (cmd == 'h') avatar.setExpression(Expression::Happy);
+        if (cmd == 'a') avatar.setExpression(Expression::Angry);
+        if (cmd == 's') avatar.setExpression(Expression::Sad);
+    }
+
+    delay(10);
+}

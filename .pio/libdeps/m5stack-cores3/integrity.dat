@@ -1,0 +1,8 @@
+https://github.com/m5stack/M5Unit-NFC.git
+m5stack/M5GFX @ ^0.2.27
+crankyoldgit/IRremoteESP8266 @ ^2.8.6
+m5stack/M5Unified @ ^0.2.10
+SPI
+https://github.com/stack-chan/m5stack-avatar.git
+https://github.com/m5stack/StackChan-BSP.git
+Wire

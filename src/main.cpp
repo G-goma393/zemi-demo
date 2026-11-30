@@ -1,61 +1,109 @@
 #include <Arduino.h>
+#include <Wire.h>
+#include <SPI.h>
 #include <M5Unified.h>
-#include <StackChanBSP.h>
+#include <M5StackChan.h>
 #include <Avatar.h>
 
 using namespace m5avatar;
 
-StackChanBSP bsp;
 Avatar avatar;
 
+void printHelp() {
+    Serial.println("\n=== StackChan #4 Servo & Avatar Test (0.1 deg unit) ===");
+    Serial.println("  [0] Home position (goHome)");
+    Serial.println("  [1] Yaw Left   (moveX: -450 -> -45.0 deg)");
+    Serial.println("  [2] Yaw Right  (moveX: +450 -> +45.0 deg)");
+    Serial.println("  [3] Pitch Up   (moveY:  600 ->  60.0 deg)");
+    Serial.println("  [4] Pitch Down (moveY:  150 ->  15.0 deg)");
+    Serial.println("  [5] Normalized LookAt Demo");
+    Serial.println("  [i] Print Current Angles");
+    Serial.println("  [h/a/s/n] Expression: Happy / Angry / Sad / Neutral");
+    Serial.println("=======================================================\n");
+}
+
 void setup() {
-    // 1. M5Unified (CoreS3本体) の初期化
     auto cfg = M5.config();
     cfg.serial_baudrate = 115200;
     M5.begin(cfg);
 
     Serial.begin(115200);
-    // USB CDC接続待ち（タイムアウト付き）
     unsigned long start = millis();
     while (!Serial && (millis() - start < 2000)) {
         delay(10);
     }
     Serial.println("StackChan #4 Booting...");
 
-    // 2. StackChanベース基板（サーボ、IOエキスパンダ、I2C等）の初期化
-    bsp.begin();
+    M5StackChan.begin();
+    M5StackChan.setServoPowerEnabled(true);
+    delay(200);
 
-    // 初期姿勢へ移動（X軸: 0度, Y軸: 0度）
-    // ※Y軸はハードウェア保護のため 5〜85度の範囲内で制御すること
-    bsp.setServoAngle(0, 0);
-    bsp.setServoAngle(1, 15);
+    M5StackChan.Motion.goHome(500);
 
-    // 3. アバター描画タスクの開始（別FreeRTOSタスクで自動描画・まばたき）
     avatar.init();
     avatar.setExpression(Expression::Neutral);
 
-    Serial.println("Setup Complete.");
+    printHelp();
 }
 
 void loop() {
     M5.update();
+    M5StackChan.update();
 
-    // 動作確認用：画面タッチで表情を切り替え
-    if (M5.Touch.getCount() > 0) {
-        auto t = M5.Touch.getDetail();
-        if (t.wasPressed()) {
-            avatar.setExpression(Expression::Happy);
-            Serial.println("Touch detected -> Expression: Happy");
-        }
-    }
-
-    // 動作確認用：USBシリアルからのテストコマンド受信
     if (Serial.available() > 0) {
         char cmd = Serial.read();
-        if (cmd == 'n') avatar.setExpression(Expression::Neutral);
-        if (cmd == 'h') avatar.setExpression(Expression::Happy);
-        if (cmd == 'a') avatar.setExpression(Expression::Angry);
-        if (cmd == 's') avatar.setExpression(Expression::Sad);
+        switch (cmd) {
+            case '0':
+                Serial.println("CMD: goHome");
+                M5StackChan.Motion.goHome(500);
+                break;
+
+            case '1':
+                Serial.println("CMD: Yaw -45.0 deg (-450)");
+                M5StackChan.Motion.moveX(-450, 500);
+                break;
+
+            case '2':
+                Serial.println("CMD: Yaw +45.0 deg (+450)");
+                M5StackChan.Motion.moveX(450, 500);
+                break;
+
+            case '3':
+                // Y軸(Pitch)は 50〜850 (5.0〜85.0度) の範囲内で制御
+                Serial.println("CMD: Pitch 60.0 deg (600)");
+                M5StackChan.Motion.moveY(600, 500);
+                break;
+
+            case '4':
+                Serial.println("CMD: Pitch 15.0 deg (150)");
+                M5StackChan.Motion.moveY(150, 500);
+                break;
+
+            case '5':
+                Serial.println("CMD: lookAtNormalized sequence");
+                M5StackChan.Motion.lookAtNormalized(-0.5f, 0.0f, 500);
+                delay(800);
+                M5StackChan.Motion.lookAtNormalized(0.5f, 0.0f, 500);
+                delay(800);
+                M5StackChan.Motion.lookAtNormalized(0.0f, 0.5f, 500);
+                delay(800);
+                M5StackChan.Motion.goHome(500);
+                break;
+
+            case 'i': {
+                int x = M5StackChan.Motion.getCurrentXAngle();
+                int y = M5StackChan.Motion.getCurrentYAngle();
+                Serial.printf("Current Angle -> X: %d (%.1f deg), Y: %d (%.1f deg)\n", x, x / 10.0f, y, y / 10.0f);
+                break;
+            }
+
+            case 'n': avatar.setExpression(Expression::Neutral); break;
+            case 'h': avatar.setExpression(Expression::Happy); break;
+            case 'a': avatar.setExpression(Expression::Angry); break;
+            case 's': avatar.setExpression(Expression::Sad); break;
+            case '?': printHelp(); break;
+            default: break;
+        }
     }
 
     delay(10);
